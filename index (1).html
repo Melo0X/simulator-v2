@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MEMO CASE - Simulador Financeiro v4.0</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        * { font-family: 'Inter', sans-serif; }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] { -moz-appearance: textfield; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+    </style>
+</head>
+<body class="bg-gray-950">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        function MemoCaseSimuladorV4() {
+            // Estados - Vendas
+            const [precoVenda, setPrecoVenda] = useState(99);
+            const [capasPerDay, setCapasPerDay] = useState(25);
+            
+            // Estados - Custos Variáveis
+            const [custoCapinha, setCustoCapinha] = useState(16.71);
+            const [custoTinta, setCustoTinta] = useState(0.45);
+            const [custoManutencao, setCustoManutencao] = useState(1.50);
+            
+            // Estados - Funcionários
+            const [salarioFixo, setSalarioFixo] = useState(2000);
+            const numFuncionarios = 2;
+            
+            // Estados - Custos Fixos
+            const [aluguel, setAluguel] = useState(12000);
+            const [energia, setEnergia] = useState(600);
+            const [sistema, setSistema] = useState(400);
+            const [contabilidade, setContabilidade] = useState(600);
+            const [trafego, setTrafego] = useState(3000);
+            const [agencia, setAgencia] = useState(3000);
+            
+            // Estados - CAPEX
+            const [capexMaquina, setCapexMaquina] = useState(70757);
+            const [capexEstrutura, setCapexEstrutura] = useState(40000);
+            const [estoqueInicial, setEstoqueInicial] = useState(2000);
+            const [capexComunicacao, setCapexComunicacao] = useState(5000);
+            
+            // Estados - Financiamento
+            const [taxaJuros, setTaxaJuros] = useState(5);
+            const [vidaUtilMaquina, setVidaUtilMaquina] = useState(60);
+            const [vidaUtilEstrutura, setVidaUtilEstrutura] = useState(60);
+
+            // Função para calcular comissão e bônus baseado na tabela escalonada
+            const calcularComissaoEscalonada = (vendasPorFuncionario, faturamentoPorFuncionario) => {
+                let percentual = 0;
+                let bonus = 0;
+                
+                if (vendasPorFuncionario < 300) {
+                    percentual = 0;
+                    bonus = 0;
+                } else if (vendasPorFuncionario < 350) {
+                    percentual = 1;
+                    bonus = 250;
+                } else if (vendasPorFuncionario < 400) {
+                    percentual = 1.5;
+                    bonus = 250;
+                } else if (vendasPorFuncionario < 450) {
+                    percentual = 2;
+                    bonus = 500;
+                } else if (vendasPorFuncionario < 500) {
+                    percentual = 2.5;
+                    bonus = 500;
+                } else if (vendasPorFuncionario < 550) {
+                    percentual = 3;
+                    bonus = 750;
+                } else if (vendasPorFuncionario < 600) {
+                    percentual = 3.5;
+                    bonus = 750;
+                } else if (vendasPorFuncionario < 650) {
+                    percentual = 4;
+                    bonus = 1000;
+                } else if (vendasPorFuncionario < 700) {
+                    percentual = 4.5;
+                    bonus = 1000;
+                } else if (vendasPorFuncionario < 750) {
+                    percentual = 5;
+                    bonus = 1250;
+                } else {
+                    percentual = 5.5;
+                    bonus = 1500;
+                }
+                
+                const comissao = faturamentoPorFuncionario * (percentual / 100);
+                
+                return { percentual, bonus, comissao };
+            };
+
+            // Função Simples Nacional
+            const calcularSimplesNacional = (faturamentoAnual) => {
+                if (faturamentoAnual <= 180000) return { aliquota: 0.04, faixa: 'Até R$ 180k anual' };
+                if (faturamentoAnual <= 360000) return { aliquota: 0.055, faixa: 'R$ 180k – R$ 360k anual' };
+                if (faturamentoAnual <= 720000) return { aliquota: 0.076, faixa: 'R$ 360k – R$ 720k anual' };
+                if (faturamentoAnual <= 1800000) return { aliquota: 0.082, faixa: 'R$ 720k – R$ 1.8M anual' };
+                if (faturamentoAnual <= 3600000) return { aliquota: 0.095, faixa: 'R$ 1.8M – R$ 3.6M anual' };
+                return { aliquota: 0.11, faixa: 'Acima de R$ 3.6M anual' };
+            };
+
+            // Cálculos principais
+            const calc = useMemo(() => {
+                const capasMes = capasPerDay * 30;
+                const receitaBruta = capasMes * precoVenda;
+                const faturamentoAnual = receitaBruta * 12;
+                
+                // Divisão por funcionário
+                const vendasPorFuncionario = Math.floor(capasMes / numFuncionarios);
+                const faturamentoPorFuncionario = vendasPorFuncionario * precoVenda;
+                
+                // Cálculo de comissão escalonada
+                const comissaoInfo = calcularComissaoEscalonada(vendasPorFuncionario, faturamentoPorFuncionario);
+                const salarioTotalFuncionario = salarioFixo + comissaoInfo.comissao + comissaoInfo.bonus;
+                const custoTotalFuncionarios = salarioTotalFuncionario * numFuncionarios;
+                
+                // CAPEX
+                const capexEstoque = estoqueInicial * custoCapinha;
+                const capexTotal = capexMaquina + capexEstrutura + capexEstoque + capexComunicacao;
+                
+                // Depreciação
+                const depMaquina = capexMaquina / vidaUtilMaquina;
+                const depEstrutura = capexEstrutura / vidaUtilEstrutura;
+                const depreciacaoTotal = depMaquina + depEstrutura;
+                
+                // Juros
+                const jurosAnuais = capexTotal * (taxaJuros / 100);
+                const jurosMensais = jurosAnuais / 12;
+                
+                // Impostos
+                const simples = calcularSimplesNacional(faturamentoAnual);
+                const impostos = receitaBruta * simples.aliquota;
+                const receitaLiquida = receitaBruta - impostos;
+                
+                // Custos variáveis
+                const custoVariavelUnit = custoCapinha + custoTinta + custoManutencao;
+                const custosVariaveisMes = capasMes * custoVariavelUnit;
+                
+                // Margem de contribuição
+                const margemContribuicao = receitaLiquida - custosVariaveisMes;
+                
+                // Custos fixos
+                const custosFixosOperacionais = aluguel + energia + sistema + contabilidade + trafego + agencia;
+                const custosFixos = custosFixosOperacionais + custoTotalFuncionarios;
+                
+                // Resultados
+                const ebitda = margemContribuicao - custosFixos;
+                const ebit = ebitda - depreciacaoTotal;
+                const lucroLiquido = ebit - jurosMensais;
+                
+                const margemEbitda = receitaBruta > 0 ? (ebitda / receitaBruta) * 100 : 0;
+                const margemLiquida = receitaBruta > 0 ? (lucroLiquido / receitaBruta) * 100 : 0;
+                
+                // Break-even
+                const margemContribuicaoUnit = precoVenda - custoVariavelUnit - (precoVenda * simples.aliquota);
+                const custosTotaisMes = custosFixos + depreciacaoTotal + jurosMensais;
+                const breakEvenCapas = margemContribuicaoUnit > 0 ? Math.ceil(custosTotaisMes / margemContribuicaoUnit) : 0;
+                const breakEvenDia = Math.ceil(breakEvenCapas / 30);
+                const breakEvenFaturamento = breakEvenCapas * precoVenda;
+                
+                // ROI e Payback
+                const paybackMeses = lucroLiquido > 0 ? capexTotal / lucroLiquido : Infinity;
+                const roiMensal = capexTotal > 0 ? (lucroLiquido / capexTotal) * 100 : 0;
+                const roiAnual = roiMensal * 12;
+
+                return {
+                    capasMes, receitaBruta, faturamentoAnual,
+                    vendasPorFuncionario, faturamentoPorFuncionario,
+                    comissaoInfo, salarioTotalFuncionario, custoTotalFuncionarios,
+                    capexEstoque, capexTotal,
+                    depMaquina, depEstrutura, depreciacaoTotal, jurosMensais,
+                    simples, impostos, receitaLiquida,
+                    custoVariavelUnit, custosVariaveisMes,
+                    margemContribuicao, custosFixosOperacionais, custosFixos,
+                    ebitda, ebit, lucroLiquido,
+                    margemEbitda, margemLiquida,
+                    breakEvenCapas, breakEvenDia, breakEvenFaturamento,
+                    paybackMeses, roiMensal, roiAnual
+                };
+            }, [precoVenda, capasPerDay, custoCapinha, custoTinta, custoManutencao, salarioFixo,
+                aluguel, energia, sistema, contabilidade, trafego, agencia,
+                capexMaquina, capexEstrutura, estoqueInicial, capexComunicacao,
+                taxaJuros, vidaUtilMaquina, vidaUtilEstrutura]);
+
+            const formatCurrency = (value) => {
+                return 'R$ ' + value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            };
+
+            const formatCurrencyInt = (value) => {
+                return 'R$ ' + value.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+            };
+
+            const InputField = ({ label, icon, value, onChange, prefix, suffix, step = 1, min = 0 }) => (
+                <div className="flex flex-col gap-1.5">
+                    <label className="text-xs text-gray-400 flex items-center gap-1.5">
+                        <span>{icon}</span> {label}
+                    </label>
+                    <div className="relative">
+                        {prefix && <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">{prefix}</span>}
+                        <input
+                            type="number"
+                            value={value}
+                            onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+                            step={step}
+                            min={min}
+                            className={`w-full bg-gray-800 border border-gray-700 rounded-lg py-2.5 text-white font-medium focus:border-amber-500 focus:outline-none transition-colors ${prefix ? 'pl-9 pr-3' : suffix ? 'pl-3 pr-12' : 'px-3'}`}
+                        />
+                        {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">{suffix}</span>}
+                    </div>
+                </div>
+            );
+
+            const Card = ({ children, title, subtitle, icon, iconBg }) => (
+                <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
+                    <div className="flex items-center gap-3 mb-5 pb-4 border-b border-gray-800">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${iconBg}`}>{icon}</div>
+                        <div>
+                            <div className="font-semibold text-white">{title}</div>
+                            <div className="text-xs text-gray-500">{subtitle}</div>
+                        </div>
+                    </div>
+                    {children}
+                </div>
+            );
+
+            const diferencaBreakeven = calc.capasMes - calc.breakEvenCapas;
+            const isLucrativo = calc.lucroLiquido > 0;
+
+            // Tabela de comissões
+            const tabelaComissoes = [
+                { vendas: '< 300', percentual: '0%', bonus: 'R$ 0' },
+                { vendas: '300-349', percentual: '1%', bonus: 'R$ 250' },
+                { vendas: '350-399', percentual: '1,5%', bonus: 'R$ 250' },
+                { vendas: '400-449', percentual: '2%', bonus: 'R$ 500' },
+                { vendas: '450-499', percentual: '2,5%', bonus: 'R$ 500' },
+                { vendas: '500-549', percentual: '3%', bonus: 'R$ 750' },
+                { vendas: '550-599', percentual: '3,5%', bonus: 'R$ 750' },
+                { vendas: '600-649', percentual: '4%', bonus: 'R$ 1.000' },
+                { vendas: '650-699', percentual: '4,5%', bonus: 'R$ 1.000' },
+                { vendas: '700-749', percentual: '5%', bonus: 'R$ 1.250' },
+                { vendas: '750+', percentual: '5,5%', bonus: 'R$ 1.500' },
+            ];
+
+            const getFaixaAtual = (vendas) => {
+                if (vendas < 300) return '< 300';
+                if (vendas < 350) return '300-349';
+                if (vendas < 400) return '350-399';
+                if (vendas < 450) return '400-449';
+                if (vendas < 500) return '450-499';
+                if (vendas < 550) return '500-549';
+                if (vendas < 600) return '550-599';
+                if (vendas < 650) return '600-649';
+                if (vendas < 700) return '650-699';
+                if (vendas < 750) return '700-749';
+                return '750+';
+            };
+
+            const faixaAtual = getFaixaAtual(calc.vendasPorFuncionario);
+
+            return (
+                <div className="min-h-screen bg-gray-950 text-white p-4 md:p-6">
+                    <div className="max-w-7xl mx-auto">
+                        {/* Header */}
+                        <div className="text-center mb-8 pb-6 border-b border-gray-800">
+                            <h1 className="text-3xl font-bold bg-gradient-to-r from-white to-amber-400 bg-clip-text text-transparent">
+                                MEMO CASE
+                            </h1>
+                            <p className="text-gray-400 mt-1">Simulador Financeiro — Modelo Kiosk Premium</p>
+                            <span className="inline-block mt-3 px-3 py-1 bg-green-500/20 text-green-400 rounded-full text-xs font-semibold">
+                                ✓ v4.0 — Comissão Escalonada
+                            </span>
+                        </div>
+
+                        <div className="grid lg:grid-cols-3 gap-6">
+                            {/* Coluna 1 - Inputs Principais */}
+                            <div className="space-y-6">
+                                {/* Vendas */}
+                                <Card title="Vendas & Produto" subtitle="Configure preço e volume" icon="💰" iconBg="bg-green-500/20">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <InputField label="Preço de Venda" icon="🏷️" value={precoVenda} onChange={setPrecoVenda} prefix="R$" />
+                                        <InputField label="Capas / Dia" icon="📦" value={capasPerDay} onChange={setCapasPerDay} suffix="/dia" />
+                                    </div>
+                                    <div className="mt-4 bg-gray-800 rounded-xl p-3 space-y-2 text-sm">
+                                        <div className="flex justify-between"><span className="text-gray-400">Vendas / Mês (Kiosk)</span><span className="font-bold text-amber-400">{calc.capasMes}</span></div>
+                                        <div className="flex justify-between"><span className="text-gray-400">Vendas / Funcionário</span><span className="font-bold">{calc.vendasPorFuncionario}</span></div>
+                                        <div className="flex justify-between"><span className="text-gray-400">Faturamento Bruto</span><span className="font-bold">{formatCurrencyInt(calc.receitaBruta)}</span></div>
+                                    </div>
+                                </Card>
+
+                                {/* Funcionários */}
+                                <Card title="Equipe & Comissão" subtitle="2 funcionários + folguista (sócio)" icon="👥" iconBg="bg-purple-500/20">
+                                    <div className="space-y-3">
+                                        <InputField label="Salário Fixo (por funcionário)" icon="💵" value={salarioFixo} onChange={setSalarioFixo} prefix="R$" step={100} />
+                                        
+                                        <div className="bg-gradient-to-br from-purple-900/30 to-gray-800 border border-purple-500/30 rounded-xl p-4 mt-4">
+                                            <div className="text-xs text-purple-400 uppercase tracking-wider mb-3 font-semibold">📊 Cálculo Automático por Funcionário</div>
+                                            
+                                            <div className="space-y-3">
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-400 text-sm">Vendas atribuídas</span>
+                                                    <span className="font-bold text-white">{calc.vendasPorFuncionario} capas</span>
+                                                </div>
+                                                
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-400 text-sm">Faixa de comissão</span>
+                                                    <span className="font-bold text-amber-400">{calc.comissaoInfo.percentual}%</span>
+                                                </div>
+                                                
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-400 text-sm">Salário Fixo</span>
+                                                    <span className="text-white">{formatCurrency(salarioFixo)}</span>
+                                                </div>
+                                                
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-400 text-sm">Comissão ({calc.comissaoInfo.percentual}%)</span>
+                                                    <span className="text-green-400">+ {formatCurrency(calc.comissaoInfo.comissao)}</span>
+                                                </div>
+                                                
+                                                <div className="flex justify-between items-center">
+                                                    <span className="text-gray-400 text-sm">Bônus Meta</span>
+                                                    <span className="text-cyan-400">+ {formatCurrency(calc.comissaoInfo.bonus)}</span>
+                                                </div>
+                                                
+                                                <div className="pt-3 mt-3 border-t border-purple-500/30">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="text-white font-semibold">Salário Total / Func.</span>
+                                                        <span className="text-2xl font-bold text-green-400">{formatCurrency(calc.salarioTotalFuncionario)}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="bg-gray-800 rounded-xl p-3 mt-3">
+                                            <div className="flex justify-between items-center">
+                                                <span className="text-gray-400 text-sm">Custo Total (2 funcionários)</span>
+                                                <span className="font-bold text-red-400">{formatCurrency(calc.custoTotalFuncionarios)}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </Card>
+
+                                {/* Custos Variáveis */}
+                                <Card title="Custos Variáveis" subtitle="Por unidade vendida" icon="📊" iconBg="bg-orange-500/20">
+                                    <div className="grid grid-cols-3 gap-3">
+                                        <InputField label="Custo Capinha" icon="📱" value={custoCapinha} onChange={setCustoCapinha} prefix="R$" step={0.01} />
+                                        <InputField label="Custo Tinta" icon="🎨" value={custoTinta} onChange={setCustoTinta} prefix="R$" step={0.01} />
+                                        <InputField label="Manutenção" icon="🔧" value={custoManutencao} onChange={setCustoManutencao} prefix="R$" step={0.01} />
+                                    </div>
+                                    <div className="mt-3 bg-gray-800 rounded-lg p-2 text-center">
+                                        <span className="text-gray-400 text-xs">Custo variável unitário: </span>
+                                        <span className="font-bold text-amber-400">{formatCurrency(calc.custoVariavelUnit)}</span>
+                                    </div>
+                                </Card>
+                            </div>
+
+                            {/* Coluna 2 - Custos Fixos e CAPEX */}
+                            <div className="space-y-6">
+                                {/* Custos Fixos */}
+                                <Card title="Custos Fixos Mensais" subtitle="Despesas operacionais" icon="🏢" iconBg="bg-blue-500/20">
+                                    <div className="space-y-4">
+                                        <div>
+                                            <div className="text-xs text-gray-500 uppercase tracking-wide mb-2">Estrutura</div>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <InputField label="Aluguel Kiosk" icon="🏬" value={aluguel} onChange={setAluguel} prefix="R$" step={100} />
+                                                <InputField label="Energia + Internet" icon="⚡" value={energia} onChange={setEnergia} prefix="R$" step={50} />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xs text-gray-500 uppercase tracking-wide mb-2">Operação</div>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <InputField label="Sistema / Suporte" icon="💻" value={sistema} onChange={setSistema} prefix="R$" step={50} />
+                                                <InputField label="Contabilidade" icon="📋" value={contabilidade} onChange={setContabilidade} prefix="R$" step={50} />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xs text-gray-500 uppercase tracking-wide mb-2">Marketing</div>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <InputField label="Tráfego Pago" icon="📱" value={trafego} onChange={setTrafego} prefix="R$" step={100} />
+                                                <InputField label="Agência" icon="🎬" value={agencia} onChange={setAgencia} prefix="R$" step={100} />
+                                            </div>
+                                        </div>
+                                        <div className="bg-gray-800 rounded-xl p-3 space-y-2 text-sm">
+                                            <div className="flex justify-between"><span className="text-gray-400">Custos Fixos (s/ equipe)</span><span>{formatCurrencyInt(calc.custosFixosOperacionais)}</span></div>
+                                            <div className="flex justify-between"><span className="text-gray-400">Equipe (2 func.)</span><span>{formatCurrencyInt(calc.custoTotalFuncionarios)}</span></div>
+                                            <div className="flex justify-between pt-2 border-t border-gray-700 font-semibold">
+                                                <span className="text-blue-400">Total Custos Fixos</span>
+                                                <span className="text-blue-400">{formatCurrencyInt(calc.custosFixos)}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </Card>
+
+                                {/* CAPEX */}
+                                <Card title="CAPEX & Financiamento" subtitle="Investimento inicial" icon="💎" iconBg="bg-cyan-500/20">
+                                    <div className="space-y-4">
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <InputField label="Máquina MemoCase" icon="🖨️" value={capexMaquina} onChange={setCapexMaquina} prefix="R$" step={1000} />
+                                            <InputField label="Estrutura Kiosk" icon="🏗️" value={capexEstrutura} onChange={setCapexEstrutura} prefix="R$" step={1000} />
+                                            <InputField label="Estoque Inicial" icon="📦" value={estoqueInicial} onChange={setEstoqueInicial} suffix="un" step={100} />
+                                            <InputField label="Comunicação" icon="🎨" value={capexComunicacao} onChange={setCapexComunicacao} prefix="R$" step={500} />
+                                        </div>
+                                        <div>
+                                            <div className="text-xs text-gray-500 uppercase tracking-wide mb-2">Financiamento</div>
+                                            <div className="grid grid-cols-3 gap-3">
+                                                <InputField label="Taxa Juros" icon="🏦" value={taxaJuros} onChange={setTaxaJuros} suffix="% a.a." step={0.5} />
+                                                <InputField label="Vida Máquina" icon="📅" value={vidaUtilMaquina} onChange={setVidaUtilMaquina} suffix="meses" step={12} min={12} />
+                                                <InputField label="Vida Estrutura" icon="📅" value={vidaUtilEstrutura} onChange={setVidaUtilEstrutura} suffix="meses" step={12} min={12} />
+                                            </div>
+                                        </div>
+                                        <div className="bg-gray-800 rounded-xl p-3 space-y-2 text-sm">
+                                            <div className="flex justify-between"><span className="text-gray-400">Depreciação/mês</span><span>{formatCurrency(calc.depreciacaoTotal)}</span></div>
+                                            <div className="flex justify-between"><span className="text-gray-400">Juros/mês</span><span>{formatCurrency(calc.jurosMensais)}</span></div>
+                                            <div className="flex justify-between pt-2 border-t border-gray-700 font-semibold">
+                                                <span className="text-cyan-400">CAPEX Total</span>
+                                                <span className="text-cyan-400">{formatCurrencyInt(calc.capexTotal)}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </Card>
+
+                                {/* Tabela de Comissões */}
+                                <Card title="Tabela de Comissões" subtitle="Por funcionário" icon="📈" iconBg="bg-amber-500/20">
+                                    <div className="overflow-hidden rounded-lg border border-gray-700">
+                                        <table className="w-full text-xs">
+                                            <thead className="bg-gray-800">
+                                                <tr>
+                                                    <th className="py-2 px-2 text-left text-gray-400">Vendas</th>
+                                                    <th className="py-2 px-2 text-center text-gray-400">%</th>
+                                                    <th className="py-2 px-2 text-right text-gray-400">Bônus</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {tabelaComissoes.map((item, index) => {
+                                                    const isAtual = item.vendas === faixaAtual;
+                                                    return (
+                                                        <tr key={index} className={`border-t border-gray-800 ${isAtual ? 'bg-amber-500/20' : ''}`}>
+                                                            <td className={`py-1.5 px-2 ${isAtual ? 'text-amber-400 font-bold' : 'text-gray-300'}`}>{item.vendas}</td>
+                                                            <td className={`py-1.5 px-2 text-center ${isAtual ? 'text-amber-400 font-bold' : 'text-gray-300'}`}>{item.percentual}</td>
+                                                            <td className={`py-1.5 px-2 text-right ${isAtual ? 'text-amber-400 font-bold' : 'text-gray-300'}`}>{item.bonus}</td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </Card>
+                            </div>
+
+                            {/* Coluna 3 - Resultados */}
+                            <div className="space-y-6">
+                                {/* Break-even */}
+                                <div className="bg-gradient-to-br from-gray-900 to-gray-800 border-2 border-amber-500 rounded-2xl p-6 text-center">
+                                    <div className="text-xs text-amber-400 uppercase tracking-wider mb-2">🎯 Ponto de Equilíbrio</div>
+                                    <div className="text-5xl font-bold text-white">{calc.breakEvenCapas}</div>
+                                    <div className="text-gray-400 mt-1">capas / mês para empatar</div>
+                                    <div className="grid grid-cols-2 gap-4 mt-5 pt-5 border-t border-gray-700">
+                                        <div>
+                                            <div className="text-xl font-bold text-amber-400">~{calc.breakEvenDia}</div>
+                                            <div className="text-xs text-gray-500">capas / dia</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-xl font-bold text-amber-400">{formatCurrencyInt(calc.breakEvenFaturamento)}</div>
+                                            <div className="text-xs text-gray-500">faturamento mín.</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Status */}
+                                <Card title="Situação Atual" subtitle="Com base nos parâmetros" icon="📈" iconBg="bg-purple-500/20">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <span className={`px-3 py-1.5 rounded-full text-xs font-semibold ${isLucrativo ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
+                                            {isLucrativo ? '✓ Operação Lucrativa' : '✗ Operação com Prejuízo'}
+                                        </span>
+                                    </div>
+                                    <div className="text-center mb-4">
+                                        <span className={`text-lg font-bold ${isLucrativo ? 'text-green-400' : 'text-red-400'}`}>
+                                            {isLucrativo ? '+' : ''}{diferencaBreakeven} capas {isLucrativo ? 'acima' : 'abaixo'} do break-even
+                                        </span>
+                                    </div>
+                                </Card>
+
+                                {/* EBITDA vs Lucro */}
+                                <Card title="Resultado Financeiro" subtitle="EBITDA e Lucro Líquido" icon="📊" iconBg="bg-amber-500/20">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="bg-gray-800 border border-amber-500/50 rounded-xl p-4 text-center">
+                                            <div className="text-xs text-gray-400 uppercase mb-1">EBITDA</div>
+                                            <div className="text-2xl font-bold text-amber-400">{formatCurrencyInt(calc.ebitda)}</div>
+                                            <div className="text-sm text-gray-400">{calc.margemEbitda.toFixed(1)}%</div>
+                                        </div>
+                                        <div className={`bg-gray-800 border rounded-xl p-4 text-center ${isLucrativo ? 'border-green-500/50' : 'border-red-500/50'}`}>
+                                            <div className="text-xs text-gray-400 uppercase mb-1">Lucro Líquido</div>
+                                            <div className={`text-2xl font-bold ${isLucrativo ? 'text-green-400' : 'text-red-400'}`}>{formatCurrencyInt(calc.lucroLiquido)}</div>
+                                            <div className="text-sm text-gray-400">{calc.margemLiquida.toFixed(1)}%</div>
+                                        </div>
+                                    </div>
+                                </Card>
+
+                                {/* DRE Resumido */}
+                                <Card title="DRE Mensal" subtitle="Demonstrativo resumido" icon="📋" iconBg="bg-red-500/20">
+                                    <div className="space-y-1 text-sm">
+                                        <div className="flex justify-between py-2"><span className="font-semibold">Receita Bruta</span><span className="font-semibold">{formatCurrencyInt(calc.receitaBruta)}</span></div>
+                                        <div className="flex justify-between py-1 text-red-400 text-xs"><span>(-) Impostos ({(calc.simples.aliquota * 100).toFixed(1)}%)</span><span>- {formatCurrencyInt(calc.impostos)}</span></div>
+                                        <div className="flex justify-between py-1 text-red-400 text-xs"><span>(-) Custos Variáveis</span><span>- {formatCurrencyInt(calc.custosVariaveisMes)}</span></div>
+                                        <div className="flex justify-between py-2"><span className="font-semibold">Margem Contribuição</span><span className="font-semibold">{formatCurrencyInt(calc.margemContribuicao)}</span></div>
+                                        <div className="flex justify-between py-1 text-red-400 text-xs"><span>(-) Custos Fixos</span><span>- {formatCurrencyInt(calc.custosFixosOperacionais)}</span></div>
+                                        <div className="flex justify-between py-1 text-red-400 text-xs"><span>(-) Equipe (2 func.)</span><span>- {formatCurrencyInt(calc.custoTotalFuncionarios)}</span></div>
+                                        <div className="flex justify-between py-2 bg-amber-500/20 rounded-lg px-2 -mx-2"><span className="font-semibold text-amber-400">EBITDA</span><span className="font-semibold text-amber-400">{formatCurrencyInt(calc.ebitda)}</span></div>
+                                        <div className="flex justify-between py-1 text-red-400 text-xs"><span>(-) D&A + Juros</span><span>- {formatCurrencyInt(calc.depreciacaoTotal + calc.jurosMensais)}</span></div>
+                                        <div className={`flex justify-between py-2 rounded-lg px-2 -mx-2 ${isLucrativo ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
+                                            <span className={`font-bold ${isLucrativo ? 'text-green-400' : 'text-red-400'}`}>LUCRO LÍQUIDO</span>
+                                            <span className={`font-bold ${isLucrativo ? 'text-green-400' : 'text-red-400'}`}>{formatCurrencyInt(calc.lucroLiquido)}</span>
+                                        </div>
+                                    </div>
+                                </Card>
+
+                                {/* Payback */}
+                                <Card title="ROI & Payback" subtitle="Retorno do investimento" icon="💎" iconBg="bg-cyan-500/20">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div className="bg-amber-500/20 border border-amber-500/50 rounded-xl p-3 text-center">
+                                            <div className="text-xs text-gray-400 uppercase">CAPEX</div>
+                                            <div className="text-xl font-bold text-amber-400">{formatCurrencyInt(calc.capexTotal)}</div>
+                                        </div>
+                                        <div className="bg-blue-500/20 border border-blue-500/50 rounded-xl p-3 text-center">
+                                            <div className="text-xs text-gray-400 uppercase">Payback</div>
+                                            <div className="text-xl font-bold text-blue-400">
+                                                {calc.paybackMeses === Infinity || calc.lucroLiquido <= 0 ? '∞' : `~${calc.paybackMeses.toFixed(1)}m`}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-3 mt-3">
+                                        <div className="bg-gray-800 rounded-xl p-3 text-center">
+                                            <div className="text-xs text-gray-500 uppercase">ROI Mensal</div>
+                                            <div className="text-lg font-bold">{calc.roiMensal.toFixed(1)}%</div>
+                                        </div>
+                                        <div className="bg-gray-800 rounded-xl p-3 text-center">
+                                            <div className="text-xs text-gray-500 uppercase">ROI Anual</div>
+                                            <div className="text-lg font-bold">{calc.roiAnual.toFixed(0)}%</div>
+                                        </div>
+                                    </div>
+                                </Card>
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="text-center mt-10 pt-6 border-t border-gray-800 text-gray-500 text-xs">
+                            <strong className="text-gray-400">MEMO CASE</strong> — Simulador Financeiro v4.0 Comissão Escalonada<br />
+                            2 funcionários por kiosk • Folguista = Sócio • Comissão por faixa de vendas
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<MemoCaseSimuladorV4 />);
+    </script>
+</body>
+</html>
